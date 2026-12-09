@@ -326,6 +326,20 @@ def _spy_dm_files(bot_mode_dm, monkeypatch):
     return dm_files
 
 
+
+def _make_ready(home: Path) -> None:
+    """Give a synthetic profile the model block and key a real seat has.
+
+    ``_start_delivery`` / ``_run_delivery`` now refuse a seat that cannot answer BEFORE dialling, so
+    a fixture that only needs a *home* must still look like one that could answer — otherwise the
+    test measures the readiness preflight instead of the behaviour it names.
+    """
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "config.yaml").write_text("model:\n  default: test-model\n  provider: ollama-cloud\n",
+                                      encoding="utf-8")
+    (home / ".env").write_text("OLLAMA_API_KEY=test-key\n", encoding="utf-8")
+
+
 def test_pre_dial_failure_is_a_definite_no_send_not_ambiguous(tmp_path, monkeypatch):
     """#139303: a dial that dies before ``bot_relay.deliver`` reached the socket admits
     nothing — the pinned intent is dropped and the sender hears 'safe to resend',
@@ -339,6 +353,7 @@ def test_pre_dial_failure_is_a_definite_no_send_not_ambiguous(tmp_path, monkeypa
     monkeypatch.setattr(live, "find_canonical_live_owner", lambda home: _owner(tmp_path))
     monkeypatch.setattr(live, "authority_delivery", refused)
     dm_files = _spy_dm_files(bot_mode_dm, monkeypatch)
+    _make_ready(tmp_path)  # the seat can answer; this test is about the dial, not readiness
 
     payload = json.loads(bot_mode_dm._start_delivery(
         ["hermes", "-p", "researcher"], "hello", "@researcher",

@@ -30,13 +30,16 @@ MISSING_CONFIG = "missing_config"
 MODEL_UNAVAILABLE = "model_unavailable"
 # A spawn site could not resolve the target profile's secret scope: no turn ran, no provider was called.
 TARGET_SCOPE_UNRESOLVED = "target_scope_unresolved"
+# The target seat cannot answer at all (no model block, or no key for the provider it names) and the
+# delivery was refused before admission: no turn ran, nothing was written to that seat's store.
+SEAT_UNREADY = "seat_unready"
 UNKNOWN = "unknown"
 
 ALL_REASONS = frozenset({
     RUNTIME_OFFLINE, QUEUED_EXPIRED, DELIVERY_TIMEOUT, AGENT_BLOCKED, CANCELLED,
     PROVIDER_AUTH_OR_ACCESS, PROVIDER_QUOTA_LIMIT, PROVIDER_RATE_LIMIT,
     PROVIDER_SERVER_ERROR, CONTEXT_OVERFLOW, MISSING_CONFIG, MODEL_UNAVAILABLE,
-    TARGET_SCOPE_UNRESOLVED, UNKNOWN,
+    TARGET_SCOPE_UNRESOLVED, SEAT_UNREADY, UNKNOWN,
 })
 
 # Not a bot-turn reason (kept out of ALL_REASONS): the runtime refusal code a Bot Chat delivery id's

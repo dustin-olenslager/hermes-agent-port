@@ -84,6 +84,12 @@ def test_delivery_runner_admits_through_dependencies_it_activates(tmp_path, comm
     _home, env = committed_home
     profile_home = tmp_path / "profile"
     profile_home.mkdir()
+    # A seat that can answer, or the readiness preflight refuses before admission is reached and
+    # this test would be measuring that instead of activation. The profile is synthetic, so it has
+    # to carry a model block and a key like a real one does.
+    (profile_home / "config.yaml").write_text("model:\n  default: test-model\n  provider: ollama-cloud\n",
+                                              encoding="utf-8")
+    (profile_home / ".env").write_text("OLLAMA_API_KEY=test-key\n", encoding="utf-8")
     dm_file = tmp_path / "dm.txt"
     dm_file.write_text("hello teammate", encoding="utf-8")
     # The transport echoes the DM file it receives via --query-file.

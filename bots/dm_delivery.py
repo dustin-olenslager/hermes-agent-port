@@ -589,6 +589,37 @@ def _runner_argv(args: list[str]) -> tuple[Optional[str], str, str, list[str]] |
     return author, rest[0], rest[1], rest[2:]
 
 
+def _seat_unready_refusal(profile_home: Path | None, dm_file: str) -> Optional[dict]:
+    """The refusal payload when the target seat cannot answer, else None.
+
+    Asked before admission, because the failure it prevents happens *after* admission: the turn
+    starts in the target seat, the provider refuses, and the failure copy is written into THAT seat's
+    store as an assistant row — the sender then reads "Your request was not processed. Send it again"
+    where a failure belongs, and the store claims the seat answered.
+
+    Two things are deliberately not refusals:
+
+    * a delivery already pinned at the owner (``_live_intent_file`` exists) — it was admitted under a
+      config that was fine then, and a config edit since must not strand queued mail;
+    * any failure of the check itself — a preflight that cannot run must not block good mail.
+
+    Nothing is unlinked here: the payload stays on the sender's side so a retry resends the same bytes
+    instead of asking a human to retype them.
+    """
+    if profile_home is None or os.path.exists(_live_intent_file(dm_file)):
+        return None
+    try:
+        from bots.seat_readiness import refusal, unready_reason
+
+        reason = unready_reason(profile_home)
+        if reason is None:
+            return None
+        return refusal(profile_home, reason, evidence_file=dm_file)
+    except Exception:
+        logger.debug("Seat readiness could not be determined for %s", profile_home, exc_info=True)
+        return None
+
+
 def _run_delivery(argv: list[str], dm_file: str, *, stdin_file: bool,
                   profile_home: Path | None = None, author: Optional[dict] = None) -> int:
     """Admit local DMs only through the profile authority; retain uncertain intent.
@@ -599,6 +630,10 @@ def _run_delivery(argv: list[str], dm_file: str, *, stdin_file: bool,
     # The live consumer owns turn admission; never compete for its CLI lease.
     if not stdin_file:
         home = profile_home or _local_delivery_home(argv)
+        refused = _seat_unready_refusal(home, dm_file)
+        if refused is not None:
+            print(json.dumps(refused))
+            return 1
         if home is not None or os.path.exists(_live_intent_file(dm_file)):
             try:
                 record = _admit_live_dm(home, dm_file, author)
@@ -659,6 +694,10 @@ def _start_delivery(argv: list[str], content: str, label: str, *, stdin_file: bo
     """Create a DM file and transfer its cleanup ownership to the runner."""
     dm_file = _write_dm_file(content)
     if profile_home is not None:
+        refused = _seat_unready_refusal(profile_home, dm_file)
+        if refused is not None:
+            # The payload file was just written and stays: a refusal is not a consumption.
+            return json.dumps(refused)
         try:
             record = _admit_live_dm(profile_home, dm_file, author)
         except LiveTargetUnavailableError as exc:
